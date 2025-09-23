@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Task Manager</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #fcefee, #e6f7fa);
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+    }
+    .container {
+      margin-top: 30px;
+      background: #fff;
+      padding: 30px 25px;
+      border-radius: 20px;
+      box-shadow: 0px 12px 25px rgba(0,0,0,0.15);
+      width: 500px;
+    }
+    h1 { text-align:center; color:#333; margin-bottom:20px; font-size:28px; }
+    .input-section, .action-buttons { display:flex; flex-direction:column; gap:12px; margin-bottom:15px; }
+    .input-section input, .input-section select, .input-section button {
+      padding:12px; font-size:15px; border-radius:10px; border:1px solid #ccc; outline:none;
+    }
+    .input-section input:focus, .input-section select:focus { border-color:#4CAF50; }
+    .input-section button {
+      background:#4CAF50; color:white; cursor:pointer; border:none; transition:all 0.3s;
+    }
+    .input-section button:hover { background:#45a049; transform:translateY(-2px); }
+    .action-buttons button {
+      padding:8px 12px; font-size:14px; border-radius:8px; cursor:pointer; border:none; transition:all 0.2s;
+    }
+    .action-buttons button:hover { transform:translateY(-2px); opacity:0.85; }
+    .sort-date { background:#2196F3; color:white; }
+    .sort-priority { background:#ff9800; color:white; }
+    .clear-completed { background:#ff4d4d; color:white; }
+
+    ul { list-style:none; padding:0; margin-top:15px; }
+    li {
+      background: linear-gradient(135deg, #fff6e5, #e6f7fa);
+      padding:15px; margin-bottom:15px; border-radius:15px;
+      display:flex; justify-content:space-between; align-items:center;
+      transition:transform 0.2s, box-shadow 0.2s; box-shadow:0 4px 15px rgba(0,0,0,0.08);
+    }
+    li.overdue { background:linear-gradient(135deg, #ffe6e6, #fff0f0); border-left:5px solid #ff4d4d; }
+    li.completed { text-decoration:line-through; opacity:0.6; background:linear-gradient(135deg,#e0e0e0,#f0f0f0); }
+    li:hover { transform:translateY(-3px); box-shadow:0 6px 20px rgba(0,0,0,0.15); }
+    .task-info { display:flex; flex-direction:column; gap:5px; }
+    .task-date { font-size:12px; color:#555; }
+    .task-priority { font-weight:bold; font-size:13px; }
+    .task-repeat { font-size:12px; color:#777; font-style:italic; }
+    .actions button { margin-left:6px; border:none; border-radius:8px; padding:7px 10px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+    .actions button i { font-size:14px; }
+    .actions button.complete { background:#2196F3; color:white; } .actions button.complete:hover { background:#1976d2; }
+    .actions button.edit { background:#ff9800; color:white; } .actions button.edit:hover { background:#e67e22; }
+    .actions button.delete { background:#ff4d4d; color:white; } .actions button.delete:hover { background:#e53935; }
+    .message { margin-top:15px; text-align:center; font-size:14px; color:#4CAF50; display:none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Smart Task Manager</h1>
+    <div class="input-section">
+      <input type="text" id="taskInput" placeholder="Enter your task">
+      <input type="date" id="taskDate">
+      <select id="taskPriority">
+        <option value="Low">Low</option>
+        <option value="Medium" selected>Medium</option>
+        <option value="High">High</option>
+      </select>
+      <select id="taskRepeat">
+        <option value="None" selected>Does not repeat</option>
+        <option value="Daily">Daily</option>
+        <option value="Weekly">Weekly</option>
+        <option value="Monthly">Monthly</option>
+      </select>
+      <button onclick="addTask()">Add Task</button>
+    </div>
+
+    <input type="text" id="searchTask" placeholder="Search tasks..." style="padding:10px; border-radius:8px; border:1px solid #ccc; width:100%; margin-bottom:10px;">
+
+    <div class="action-buttons">
+      <button class="sort-date" onclick="sortByDate()">Sort by Date</button>
+      <button class="sort-priority" onclick="sortByPriority()">Sort by Priority</button>
+      <button class="clear-completed" onclick="clearCompleted()">Clear Completed</button>
+    </div>
+
+    <p class="message" id="message"></p>
+    <ul id="taskList"></ul>
+  </div>
+
+  <script>
+    let tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+
+    function showMessage(text, color="#4CAF50") {
+      const msg = document.getElementById("message");
+      msg.style.display="block"; msg.style.color=color; msg.innerText=text;
+      setTimeout(()=>msg.style.display="none",2000);
+    }
+
+    function addTask() {
+      const taskInput=document.getElementById("taskInput").value.trim();
+      const taskDate=document.getElementById("taskDate").value;
+      const taskPriority=document.getElementById("taskPriority").value;
+      const taskRepeat=document.getElementById("taskRepeat").value;
+
+      if(!taskInput||!taskDate){ showMessage("Please enter task and date!","red"); return; }
+
+      tasks.push({text:taskInput,date:taskDate,completed:false,priority:taskPriority,repeat:taskRepeat});
+      saveTasks(); renderTasks();
+      document.getElementById("taskInput").value=""; 
+      document.getElementById("taskDate").value="";
+      document.getElementById("taskRepeat").value="None";
+      showMessage("Task added successfully!");
+    }
+
+    function toggleComplete(index){
+      tasks[index].completed = !tasks[index].completed;
+
+      // Auto-create repeated task if needed
+      const task = tasks[index];
+      if(task.completed && task.repeat !== "None") {
+        let newDate = new Date(task.date);
+        if(task.repeat === "Daily") newDate.setDate(newDate.getDate() + 1);
+        else if(task.repeat === "Weekly") newDate.setDate(newDate.getDate() + 7);
+        else if(task.repeat === "Monthly") newDate.setMonth(newDate.getMonth() + 1);
+
+        tasks.push({
+          text: task.text,
+          date: newDate.toISOString().split('T')[0],
+          completed: false,
+          priority: task.priority,
+          repeat: task.repeat
+        });
+      }
+
+      saveTasks(); renderTasks(); showMessage("Task updated!");
+    }
+
+    function deleteTask(index){ tasks.splice(index,1); saveTasks(); renderTasks(); showMessage("Task deleted!","red"); }
+
+    function editTask(index){
+      const newText=prompt("Edit your task:",tasks[index].text);
+      const newDate=prompt("Edit due date (YYYY-MM-DD):",tasks[index].date);
+      const newPriority=prompt("Edit priority (Low, Medium, High):",tasks[index].priority);
+      const newRepeat=prompt("Edit repeat (None, Daily, Weekly, Monthly):",tasks[index].repeat);
+      if(newText && newDate && newPriority && newRepeat){ 
+        tasks[index].text=newText; 
+        tasks[index].date=newDate; 
+        tasks[index].priority=newPriority; 
+        tasks[index].repeat=newRepeat;
+        saveTasks(); renderTasks(); showMessage("Task edited successfully!"); 
+      }
+    }
+
+    function clearCompleted(){ tasks=tasks.filter(t=>!t.completed); saveTasks(); renderTasks(); showMessage("Completed tasks cleared!","#ff4d4d"); }
+
+    function saveTasks(){ localStorage.setItem("tasks",JSON.stringify(tasks)); }
+    function sortByDate(){ tasks.sort((a,b)=>new Date(a.date)-new Date(b.date)); renderTasks(); }
+    function sortByPriority(){ const p={"High":1,"Medium":2,"Low":3}; tasks.sort((a,b)=>p[a.priority]-p[b.priority]); renderTasks(); }
+
+    function renderTasks(filter=""){
+      const taskList=document.getElementById("taskList"); taskList.innerHTML="";
+      const today=new Date().toISOString().split('T')[0];
+      const filtered=tasks.filter(t=>t.text.toLowerCase().includes(filter.toLowerCase()));
+      const colors={ "High":"#ff4d4d", "Medium":"#ffcc00", "Low":"#4CAF50" };
+
+      filtered.forEach((task,index)=>{
+        const li=document.createElement("li");
+        li.draggable=true;
+        li.className=task.completed?"completed":""; 
+        if(!task.completed && task.date<today) li.classList.add("overdue");
+        li.dataset.index=index;
+
+        li.addEventListener('dragstart',dragStart);
+        li.addEventListener('dragover',dragOver);
+        li.addEventListener('drop',drop);
+        li.addEventListener('dragend',dragEnd);
+
+        const info=document.createElement("div");
+        info.className="task-info";
+        info.innerHTML=`<span>${task.text}</span>
+                        <span class="task-date">Due: ${task.date}</span>
+                        <span class="task-priority" style="color:${colors[task.priority]};">${task.priority}</span>
+                        <span class="task-repeat">${task.repeat !== "None" ? "Repeat: " + task.repeat : ""}</span>`;
+
+        const actions=document.createElement("div");
+        actions.className="actions";
+        actions.innerHTML=`<button class="complete" onclick="toggleComplete(${tasks.indexOf(task)})"><i class="fa ${task.completed?"fa-undo":"fa-check"}"></i></button>
+                           <button class="edit" onclick="editTask(${tasks.indexOf(task)})"><i class="fa fa-pen"></i></button>
+                           <button class="delete" onclick="deleteTask(${tasks.indexOf(task)})"><i class="fa fa-trash"></i></button>`;
+
+        li.appendChild(info); li.appendChild(actions); taskList.appendChild(li);
+      });
+    }
+
+    // Drag-and-drop functions
+    let draggedIndex=null;
+    function dragStart(e){ draggedIndex=this.dataset.index; this.style.opacity="0.5"; }
+    function dragOver(e){ e.preventDefault(); this.style.transform="scale(1.02)"; }
+    function drop(e){
+      e.preventDefault();
+      const targetIndex=this.dataset.index;
+      const draggedTask=tasks[draggedIndex];
+      tasks.splice(draggedIndex,1);
+      tasks.splice(targetIndex,0,draggedTask);
+      saveTasks(); renderTasks();
+    }
+    function dragEnd(e){ this.style.opacity="1"; this.style.transform="scale(1)"; }
+
+    document.getElementById("searchTask").addEventListener("input",function(){ renderTasks(this.value); });
+    document.getElementById("taskInput").addEventListener("keypress",function(e){ if(e.key==="Enter") addTask(); });
+    document.getElementById("taskDate").addEventListener("keypress",function(e){ if(e.key==="Enter") addTask(); });
+
+    renderTasks();
+  </script>
+</body>
+</html>
+
+
+
+
+
